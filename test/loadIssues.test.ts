@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { loadIssues } from "../src/loadIssues.ts";
 import { listIssues } from "../src/commands/list.ts";
 import { readyIssues } from "../src/commands/ready.ts";
-import { formatListOutput, formatReadyOutput } from "../src/format.ts";
+import { formatListOutput, formatReadyOutput } from "../src/lib/format.ts";
 import { makeTempProject, removeTempProject, writeIssueFile } from "./test-helpers.ts";
 
 const tempProjects: string[] = [];

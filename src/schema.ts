@@ -1,10 +1,9 @@
+import { format } from "date-fns";
 import { z } from "zod";
-
-import { normalizeDateValue } from "./date.ts";
 
 const IssueDateSchema = z
   .union([z.string(), z.date()])
-  .transform((value) => normalizeDateValue(value))
+  .transform((value) => (value instanceof Date ? format(value, "yyyy-MM-dd") : value))
   .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected a YYYY-MM-DD date"));
 
 export const IssueSchema = z

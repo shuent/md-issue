@@ -1,11 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { normalizeIssueBody } from "../body.ts";
-import { formatLocalDate } from "../date.ts";
-import { MdIssueError } from "../errors.ts";
+import { format } from "date-fns";
+
+import { normalizeIssueBody } from "../lib/body.ts";
+import { MdIssueError } from "../lib/errors.ts";
 import { loadIssues } from "../loadIssues.ts";
-import { issuePathFromCwd, issueRootFromCwd } from "../paths.ts";
+import { issuePathFromCwd, issueRootFromCwd } from "../lib/paths.ts";
 import type { Issue } from "../schema.ts";
 
 const DEFAULT_BODY = "Describe the issue here.";
@@ -27,7 +28,7 @@ export async function createIssue({ title, cwd = process.cwd() }: CreateIssueInp
   const existingIssues = await loadIssues(cwd);
   const existingIds = new Set(existingIssues.map((issue) => issue.id));
 
-  const today = formatLocalDate();
+  const today = format(new Date(), "yyyy-MM-dd");
   const baseId = `${today}-${slugify(normalizedTitle)}`;
   const id = nextAvailableId(baseId, existingIds);
   const filePath = join(issueRoot, `${id}.md`);
