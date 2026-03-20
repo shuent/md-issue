@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
+import { format } from "date-fns";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { createIssue } from "../src/commands/create.ts";
-import { formatLocalDate } from "../src/date.ts";
 import { makeTempProject, removeTempProject } from "./test-helpers.ts";
 
 const tempProjects: string[] = [];
@@ -19,7 +19,7 @@ test("createIssue creates issues and appends numeric suffixes on collisions", as
   const first = await createIssue({ cwd: projectDir, title: "Fix auth redirect bug" });
   const second = await createIssue({ cwd: projectDir, title: "Fix auth redirect bug" });
 
-  const today = formatLocalDate();
+  const today = format(new Date(), "yyyy-MM-dd");
   expect(first.id).toBe(`${today}-fix-auth-redirect-bug`);
   expect(second.id).toBe(`${today}-fix-auth-redirect-bug-2`);
 

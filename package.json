@@ -21,6 +21,9 @@
     "check": "bun test && tsc --noEmit"
   },
   "dependencies": {
+    "@crustjs/core": "^0.0.15",
+    "@crustjs/plugins": "^0.0.19",
+    "date-fns": "^4.1.0",
     "fast-glob": "^3.3.3",
     "gray-matter": "^4.0.3",
     "zod": "^4.3.6"

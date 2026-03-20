@@ -1,4 +1,4 @@
-import type { Issue } from "./schema.ts";
+import type { Issue } from "../schema.ts";
 
 export function formatListOutput(issues: Issue[]): string {
   return formatRows(issues.map((issue) => [issue.status, `p${issue.priority}`, issue.id, issue.title]));

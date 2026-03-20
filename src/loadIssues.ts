@@ -1,9 +1,9 @@
 import fg from "fast-glob";
 import matter from "gray-matter";
 
-import { normalizeIssueBody } from "./body.ts";
-import { IssueFileError, formatZodIssues } from "./errors.ts";
-import { issuePathFromCwd } from "./paths.ts";
+import { normalizeIssueBody } from "./lib/body.ts";
+import { IssueFileError, formatZodIssues } from "./lib/errors.ts";
+import { issuePathFromCwd } from "./lib/paths.ts";
 import { IssueSchema, type Issue } from "./schema.ts";
 
 const ISSUE_GLOB = "issues/**/*.md";
