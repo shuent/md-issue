@@ -172,3 +172,15 @@ Example:
 .filter((issue) => issue.assignee === "me")
 .filter((issue) => !(issue.labels ?? []).includes("blocked"))
 ```
+
+## Customize The Create Logic
+
+Edit [`src/commands/create.ts`](/Users/shuent/Develop/md-issue/src/commands/create.ts) if your team wants a different default template, id strategy, or initial field values.
+
+Example changes:
+
+```ts
+priority: 2,
+assignee: process.env.USER,
+labels: ["triage"],
+```

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-import { createIssue } from "./createIssue.ts";
+import { createIssue } from "./commands/create.ts";
 import { readyIssues } from "./commands/ready.ts";
 import { listIssues } from "./commands/list.ts";
 import { formatListOutput, formatReadyOutput } from "./format.ts";

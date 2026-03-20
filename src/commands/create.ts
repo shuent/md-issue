@@ -1,12 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { normalizeIssueBody } from "./body.ts";
-import { formatLocalDate } from "./date.ts";
-import { MdIssueError } from "./errors.ts";
-import { loadIssues } from "./loadIssues.ts";
-import { issuePathFromCwd, issueRootFromCwd } from "./paths.ts";
-import type { Issue } from "./schema.ts";
+import { normalizeIssueBody } from "../body.ts";
+import { formatLocalDate } from "../date.ts";
+import { MdIssueError } from "../errors.ts";
+import { loadIssues } from "../loadIssues.ts";
+import { issuePathFromCwd, issueRootFromCwd } from "../paths.ts";
+import type { Issue } from "../schema.ts";
 
 const DEFAULT_BODY = "Describe the issue here.";
 

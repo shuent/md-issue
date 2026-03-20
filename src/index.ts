@@ -1,4 +1,4 @@
-export { createIssue, type CreateIssueInput } from "./createIssue.ts";
+export { createIssue, type CreateIssueInput } from "./commands/create.ts";
 export { loadIssues } from "./loadIssues.ts";
 export { formatListOutput, formatReadyOutput } from "./format.ts";
 export { listIssues } from "./commands/list.ts";

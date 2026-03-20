@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { createIssue } from "../src/createIssue.ts";
+import { createIssue } from "../src/commands/create.ts";
 import { formatLocalDate } from "../src/date.ts";
 import { makeTempProject, removeTempProject } from "./test-helpers.ts";
 
