@@ -10,6 +10,7 @@ More detail:
 
 - [English guide](./docs/md-issue-guide.en.md)
 - [日本語ガイド](./docs/md-issue-guide.ja.md)
+- [Orchestration guide (ja)](./docs/orchestration.md)
 
 ## What
 
@@ -26,6 +27,21 @@ Current built-in commands:
 - `md-issue ready`
 - `md-issue claim-next`
 - `md-issue close <id>`
+
+## Orchestration
+
+`md-issue` can also be used to orchestrate Codex or Claude Code with a Markdown-backed issue queue.
+
+The rough flow is:
+
+1. Run `md-issue claim-next --json`
+2. Pass the claimed issue JSON to the agent
+3. Let the agent implement and verify the change
+4. Close the issue with `md-issue close <id>` only when the work is complete
+
+Detailed guide here (ja):
+
+- [`md-issue` を使ったオーケストレーション方法](./docs/orchestration.md)
 
 ## Basic Usage
 
