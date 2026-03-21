@@ -14,10 +14,12 @@ This repo is meant to be cloned and edited. The extension surface is TypeScript 
 - Stores one issue per Markdown file
 - Reads `issues/**/*.md` from the current working directory
 - Validates frontmatter with Zod
-- Ships three commands:
+- Ships five commands:
   - `md-issue list`
   - `md-issue create "Issue title"`
   - `md-issue ready`
+  - `md-issue claim-next`
+  - `md-issue close <id>`
 
 ## Issue Format
 
@@ -78,6 +80,8 @@ npm install
 npx md-issue list
 npx md-issue create "Add billing retry logic"
 npx md-issue ready
+npx md-issue claim-next --json
+npx md-issue close 2026-03-20-fix-auth-redirect-bug
 ```
 
 The command always reads and writes `./issues` from the directory where you run it. It does not use the cloned package directory as its issue store.
@@ -148,6 +152,44 @@ Sorted by `priority`, then by `created_at`.
 p1  2026-03-20-fix-auth-redirect-bug  Fix auth redirect bug
 p2  2026-03-20-update-landing-copy    Update landing copy
 ```
+
+Add `--json` to `list` and `ready` for machine-readable output.
+
+### `md-issue claim-next [--id <issue-id>]`
+
+Claims a ready issue by moving it from `open` to `in_progress`.
+
+- Without `--id`, it claims the first issue from `md-issue ready`.
+- With `--id`, it only succeeds if that issue is currently ready.
+- Add `--json` to print the claimed issue object.
+
+```bash
+md-issue claim-next
+md-issue claim-next --id 2026-03-20-fix-auth-redirect-bug --json
+```
+
+### `md-issue close <issue-id>`
+
+Closes an issue that is already `in_progress`.
+
+- Fails if the issue does not exist
+- Fails if the issue is still `open` or already `closed`
+- Add `--json` to print the closed issue object
+
+```bash
+md-issue close 2026-03-20-fix-auth-redirect-bug
+md-issue close 2026-03-20-fix-auth-redirect-bug --json
+```
+
+### Reference Orchestrator
+
+`[orchestration/orchestrate.sh](/Users/shuent/Develop/md-issue/orchestration/orchestrate.sh)` is a jq-based reference wrapper for Cron or launchd-style polling.
+
+- Default launcher: `./orchestration/orchestrate.sh`
+- Claude mode: `./orchestration/orchestrate.sh claude`
+- Requires `jq` on `PATH`
+
+The script claims one ready issue with `md-issue claim-next --json`, injects that JSON into the prompt, and expects the agent to finish by running `md-issue close <id>`. With no argument it runs `codex exec`; with `claude` it runs `claude -p --permission-mode bypassPermissions`.
 
 ## Customize The Schema
 

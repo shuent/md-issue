@@ -10,7 +10,7 @@ export const IssueSchema = z
   .object({
     id: z.string().min(1, "Expected a non-empty string"),
     title: z.string().min(1, "Expected a non-empty string"),
-    status: z.enum(["open", "closed"]),
+    status: z.enum(["open", "in_progress", "closed"]),
     priority: z.number().int(),
     deps: z.array(z.string()),
     created_at: IssueDateSchema,

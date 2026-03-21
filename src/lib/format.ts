@@ -8,6 +8,10 @@ export function formatReadyOutput(issues: Issue[]): string {
   return formatRows(issues.map((issue) => [`p${issue.priority}`, issue.id, issue.title]));
 }
 
+export function formatJsonOutput(value: unknown): string {
+  return JSON.stringify(value, null, 2);
+}
+
 function formatRows(rows: string[][]): string {
   if (rows.length === 0) {
     return "";

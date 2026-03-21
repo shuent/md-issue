@@ -1,8 +1,8 @@
-# `md-issue` を使った決定論的な Codex / Claude Code オーケストレーション案
+# `md-issue` を使った Codex / Claude Code オーケストレーション
 
 ## 目的
 
-`md-issue` を単なる人間向け CLI ではなく、機械が安全に扱えるジョブキューとして使う。
+`md-issue` を人間向け CLI だけでなく、機械が扱える file-backed queue として使う。
 
 想定フローは次のとおり。
 
@@ -15,30 +15,36 @@
 
 この形なら、`md-issue` が issue の唯一の真実源になり、Cron から自律実行しやすい。
 
-## 先に変えるべきこと
+## 実装済みの前提
 
-現状の `md-issue ready` は人間向けの整形テキストを返す。これは対人表示には十分だが、Cron や agent orchestration の入力としては弱い。
+この repo では、orchestration に必要な最小機能をすでに持っている。
 
-決定論を優先するなら、次の方針に変えるべき。
+- `list --json`
+- `ready --json`
+- `claim-next [--id <issue-id>] [--json]`
+- `close <issue-id> [--json]`
+- `status: open | in_progress | closed`
 
-- すべての自動化は `--json` を使う
-- state transition は専用コマンドで行う
-- 「ready を見る」と「取りに行く」を分離しない
-- claim は原子的に扱う
-- agent に渡す情報は issue id ではなく issue 本文まで含めた JSON にする
+自動化では次のルールで使う。
+
+- 読み取りや claim 結果は `--json` を使う
+- state transition は `md-issue` コマンド経由で行う
+- 「ready を見る」と「取る」を分けず、`claim-next` に寄せる
+- agent には issue id だけでなく issue JSON 全体を渡す
 
 一番重要なのは、`ready | head -n1` ではなく、`claim-next --json` のような 1 回の操作で対象を確定させること。
 
-## 提案する `md-issue` 拡張
+## コマンド仕様
 
-### 1. 機械可読な出力形式
+### 1. `--json`
 
-すべての読み取り系コマンドに `--json` を追加する。
+読み取り系と orchestration 用コマンドは `--json` を受ける。
 
 ```bash
-md-issue ready --json
-md-issue show 2026-03-20-fix-auth --json
 md-issue list --json
+md-issue ready --json
+md-issue claim-next --json
+md-issue close 2026-03-20-fix-auth --json
 ```
 
 返却例:
@@ -59,25 +65,25 @@ md-issue list --json
 ]
 ```
 
-ただし、Cron 用には `ready --json` だけでは足りない。
+### 2. `claim-next`
 
-### 2. `claim-next` を追加する
+`ready` で見つけてから別コマンドで state を更新すると、並列実行時に競合する。
 
-`ready` で見つけてから別コマンドで `start` すると、並列実行時に競合する。
-
-そのため、次のようなコマンドを追加する。
+そのため、自動化は `claim-next` を使う。
 
 ```bash
-md-issue claim-next --json --agent codex --run-id 20260320T010000Z
+md-issue claim-next --json
+md-issue claim-next --id 2026-03-20-fix-auth --json
 ```
 
-意味:
+動作:
 
 - ready 条件を満たす issue を 1 件だけ選ぶ
 - 選んだ issue を `in_progress` に更新する
-- `agent`, `run_id`, `started_at`, `updated_at` を書き込む
-- claim 成功時だけ JSON を返す
-- 対象がなければ exit code `10` などの専用コードで終了する
+- `updated_at` を更新する
+- claim 成功時だけ issue JSON を返す
+- 対象がなければ exit code `1` で `No ready issue to claim` を返す
+- `--id` 付きでは、その issue が ready のときだけ成功する
 
 返却例:
 
@@ -90,60 +96,26 @@ md-issue claim-next --json --agent codex --run-id 20260320T010000Z
   "deps": [],
   "created_at": "2026-03-20",
   "updated_at": "2026-03-20",
-  "started_at": "2026-03-20T01:00:00Z",
-  "agent": "codex",
-  "run_id": "20260320T010000Z",
   "path": "issues/2026-03-20-fix-auth.md",
   "body": "Repro:\n- login after session timeout\n- redirected to an invalid callback URL\n"
 }
 ```
 
-### 3. `close` を追加する
+### 3. `close`
 
 agent に最後に実行させるため、`close` は必須。
 
 ```bash
-md-issue close 2026-03-20-fix-auth --run-id 20260320T010000Z
+md-issue close 2026-03-20-fix-auth
+md-issue close 2026-03-20-fix-auth --json
 ```
 
 動作:
 
 - 対象 issue を `closed` にする
-- `closed_at`, `updated_at` を更新する
-- 必要なら `resolution` や `completed_by` を記録する
-- `run_id` が一致しない場合は失敗させる
-
-`run_id` を使う理由は、別の実行が claim した issue を誤って閉じるのを防ぐため。
-
-### 4. `fail` または `reopen-stale` を追加する
-
-agent が途中で落ちると `in_progress` が残る。これを放置すると queue が詰まる。
-
-そのため、次のどちらかが必要。
-
-- `md-issue fail <id> --run-id ...`
-- `md-issue reopen-stale --before 3600`
-
-最小構成なら `reopen-stale` の方が運用しやすい。
-
-### 5. schema 追加
-
-frontmatter に次を追加する。
-
-```yaml
-status: open | in_progress | closed
-agent: codex | claude | null
-run_id: string | null
-started_at: YYYY-MM-DDTHH:mm:ssZ | null
-closed_at: YYYY-MM-DDTHH:mm:ssZ | null
-```
-
-必要なら追加で:
-
-```yaml
-attempts: 0
-last_error: null
-```
+- `updated_at` を更新する
+- 対象が `in_progress` のときだけ成功する
+- `open` や `closed` の issue は close できない
 
 ## 提案する state machine
 
@@ -152,14 +124,6 @@ last_error: null
 ```text
 open -> in_progress -> closed
 ```
-
-補助的に次を許可してもよい。
-
-```text
-in_progress -> open
-```
-
-この遷移は stale recovery 専用にする。
 
 やるべきでないこと:
 
@@ -179,42 +143,63 @@ orchestrator script 自体は薄く保つ。
 2. 戻り値 JSON を prompt に埋め込む
 3. Codex か Claude Code を起動する
 4. 終了コードを記録する
-5. 必要なら stale recovery に任せる
 
 issue の選択や状態更新ロジックは `md-issue` 側に持たせる。
 
 ## 推奨スクリプト構成
 
 ```text
-scripts/
-  orchestrate-codex.sh
-  orchestrate-claude.sh
-prompts/
-  codex-implement.md
-  claude-implement.md
+orchestration/
+  orchestrate.sh
 ```
 
-## Codex 向けオーケストレーション例
+## 参照実装
 
-以下は提案スクリプト。`claim-next --json` と `close` が実装済みであることを前提にしている。
+この repo では `./orchestration/orchestrate.sh` を参照実装として置く。
+
+- デフォルト launcher は `codex exec`
+- `./orchestration/orchestrate.sh claude` のときだけ Claude を使う
+- Claude では固定で `claude -p --permission-mode bypassPermissions` を使う
+- `jq` を使って claim JSON から `.id` を取り出す
+- no-work は `claim-next` の安定したエラーメッセージ `No ready issue to claim` を見て exit `0` にする
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT_DIR="${PWD}"
+LAUNCHER="${1:-}"
+
+if [[ -z "$LAUNCHER" ]]; then
+  LAUNCHER_ARGS=("codex" "exec")
+elif [[ "$LAUNCHER" == "claude" ]]; then
+  LAUNCHER_ARGS=(
+    "claude"
+    "-p"
+    "--permission-mode"
+    "bypassPermissions"
+  )
+else
+  echo "Error: unsupported launcher '$LAUNCHER'. Use 'claude' or omit the argument." >&2
+  exit 1
+fi
+
 cd "$ROOT_DIR"
 
-RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
 TMP_DIR="${TMPDIR:-/tmp}/md-issue-orchestrator"
 mkdir -p "$TMP_DIR"
 
-CLAIM_FILE="$TMP_DIR/claim-${RUN_ID}.json"
-PROMPT_FILE="$TMP_DIR/prompt-${RUN_ID}.md"
-LOG_FILE="$TMP_DIR/codex-${RUN_ID}.log"
+RUN_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+CLAIM_FILE="$TMP_DIR/claim-${RUN_STAMP}.json"
+PROMPT_FILE="$TMP_DIR/prompt-${RUN_STAMP}.md"
+CLAIM_ERROR_FILE="$TMP_DIR/claim-${RUN_STAMP}.stderr"
 
-if ! md-issue claim-next --json --agent codex --run-id "$RUN_ID" > "$CLAIM_FILE"; then
-  exit 0
+if ! md-issue claim-next --json >"$CLAIM_FILE" 2>"$CLAIM_ERROR_FILE"; then
+  if grep -Fqx "Error: No ready issue to claim" "$CLAIM_ERROR_FILE"; then
+    exit 0
+  fi
+  cat "$CLAIM_ERROR_FILE" >&2
+  exit 1
 fi
 
 ISSUE_ID="$(jq -r '.id' "$CLAIM_FILE")"
@@ -239,16 +224,12 @@ $(cat "$CLAIM_FILE")
 1. Read the repository and implement the issue.
 2. Run the relevant tests.
 3. If implementation is complete, run:
-   \`md-issue close $ISSUE_ID --run-id $RUN_ID\`
+   \`md-issue close $ISSUE_ID\`
 4. If you cannot complete the issue safely, do not close it.
 5. Do not edit issue frontmatter directly. Use \`md-issue\` commands only.
 EOF
 
-codex exec \
-  --cwd "$ROOT_DIR" \
-  --full-auto \
-  --output-last-message "$LOG_FILE" \
-  - < "$PROMPT_FILE"
+"${LAUNCHER_ARGS[@]}" < "$PROMPT_FILE"
 ```
 
 ポイント:
@@ -256,66 +237,18 @@ codex exec \
 - issue 選択は `claim-next` に一本化する
 - prompt に issue JSON をそのまま埋め込む
 - close は agent にやらせるが、直接 YAML を触らせない
-- `run_id` を prompt に埋め込む
-
-## Claude Code 向けオーケストレーション例
-
-CLI オプションは実環境のバージョンに合わせて調整が必要だが、構造は同じでよい。
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT_DIR"
-
-RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
-TMP_DIR="${TMPDIR:-/tmp}/md-issue-orchestrator"
-mkdir -p "$TMP_DIR"
-
-CLAIM_FILE="$TMP_DIR/claim-${RUN_ID}.json"
-PROMPT_FILE="$TMP_DIR/prompt-${RUN_ID}.md"
-
-if ! md-issue claim-next --json --agent claude --run-id "$RUN_ID" > "$CLAIM_FILE"; then
-  exit 0
-fi
-
-ISSUE_ID="$(jq -r '.id' "$CLAIM_FILE")"
-
-cat > "$PROMPT_FILE" <<EOF
-# Task
-
-Implement this issue in the current repository.
-
-## Issue JSON
-
-\`\`\`json
-$(cat "$CLAIM_FILE")
-\`\`\`
-
-## Required workflow
-
-1. Inspect the codebase before editing.
-2. Implement the issue.
-3. Run relevant verification.
-4. If and only if the work is complete, run:
-   \`md-issue close $ISSUE_ID --run-id $RUN_ID\`
-5. Do not edit issue frontmatter directly.
-EOF
-
-claude-code run --cwd "$ROOT_DIR" < "$PROMPT_FILE"
-```
+- launcher は「未指定なら Codex / `claude` なら Claude」の 2 パターンだけに絞る
 
 ## Cron で回す形
 
 例:
 
 ```cron
-*/10 * * * * cd /path/to/project && ./scripts/orchestrate-codex.sh >> /var/log/md-issue-codex.log 2>&1
-*/10 * * * * cd /path/to/project && ./scripts/orchestrate-claude.sh >> /var/log/md-issue-claude.log 2>&1
+*/10 * * * * cd /path/to/project && ./orchestration/orchestrate.sh >> /var/log/md-issue-codex.log 2>&1
+*/10 * * * * cd /path/to/project && ./orchestration/orchestrate.sh claude >> /var/log/md-issue-claude.log 2>&1
 ```
 
-ただし、このままだと同時に別 issue を取りに行く可能性がある。
+ただし、このままだと同時に script 自体が重複起動する可能性はある。
 
 そのため、実運用では次のどちらかを入れるべき。
 
@@ -345,25 +278,14 @@ agent prompt には必ず次を入れる。
 
 ```text
 If and only if the implementation is complete and verified, run:
-md-issue close <id> --run-id <run_id>
+md-issue close <id>
 Otherwise leave the issue open or in_progress.
 ```
 
-### 4. stale recovery を用意する
-
-Cron ベースでは agent 異常終了を前提にすべき。
-
-例:
-
-```bash
-md-issue reopen-stale --before-seconds 3600
-```
-
-### 5. 監査ログを残す
+### 4. 監査ログを残す
 
 最低限、次は残す。
 
-- `run_id`
 - `issue_id`
 - 使用 agent
 - 開始時刻
@@ -373,7 +295,6 @@ md-issue reopen-stale --before-seconds 3600
 
 - issue 管理と自動化の責務分離が明確
 - 人間向け表示に依存しない
-- claim と close に `run_id` を通せる
 - Codex と Claude Code の両方に同じ枠組みを使える
 - Cron で十分回せる
 
@@ -381,26 +302,25 @@ md-issue reopen-stale --before-seconds 3600
 
 - `md-issue` 側に state transition コマンド追加が必要
 - agent が `close` を忘れると `in_progress` が残る
+- stale recovery は別途運用で考える必要がある
 - 真の決定論は agent 自体の非決定性で崩れる
 
 最後の点は避けられない。ここでいう「決定論」は、少なくとも次の部分を deterministic にするという意味になる。
 
 - どの issue を選ぶか
 - いつ claim するか
-- どの run が close できるか
-- 失敗時にどう回復するか
+- どの issue が close できる状態か
 
 ## 最小実装順
 
 実装順はこれがよい。
 
 1. `status: in_progress` を schema に追加
-2. `md-issue show --json` を追加
-3. `md-issue close <id> --run-id` を追加
-4. `md-issue claim-next --json --agent --run-id` を追加
-5. `md-issue reopen-stale` を追加
-6. orchestrator script を追加
-7. Cron に登録
+2. `list` と `ready` に `--json` を追加
+3. `md-issue close <id>` を追加
+4. `md-issue claim-next [--id] --json` を追加
+5. orchestrator script を追加
+6. Cron に登録
 
 ## 結論
 

@@ -1,11 +1,9 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { format } from "date-fns";
-
-import { normalizeIssueBody } from "../lib/body.ts";
 import { MdIssueError } from "../lib/errors.ts";
 import { loadIssues } from "../loadIssues.ts";
+import { renderIssueMarkdown, todayIssueDate } from "../lib/issueFile.ts";
 import { issuePathFromCwd, issueRootFromCwd } from "../lib/paths.ts";
 import type { Issue } from "../schema.ts";
 
@@ -28,7 +26,7 @@ export async function createIssue({ title, cwd = process.cwd() }: CreateIssueInp
   const existingIssues = await loadIssues(cwd);
   const existingIds = new Set(existingIssues.map((issue) => issue.id));
 
-  const today = format(new Date(), "yyyy-MM-dd");
+  const today = todayIssueDate();
   const baseId = `${today}-${slugify(normalizedTitle)}`;
   const id = nextAvailableId(baseId, existingIds);
   const filePath = join(issueRoot, `${id}.md`);
@@ -74,32 +72,4 @@ function slugify(title: string): string {
     .replace(/^-+|-+$/g, "");
 
   return slug || "issue";
-}
-
-function renderIssueMarkdown(issue: Issue): string {
-  const lines = [
-    "---",
-    `id: ${issue.id}`,
-    `title: ${JSON.stringify(issue.title)}`,
-    `status: ${issue.status}`,
-    `priority: ${issue.priority}`,
-    "deps: []",
-    `created_at: ${issue.created_at}`,
-    `updated_at: ${issue.updated_at}`,
-  ];
-
-  if (issue.assignee) {
-    lines.push(`assignee: ${JSON.stringify(issue.assignee)}`);
-  }
-
-  if (issue.labels && issue.labels.length > 0) {
-    lines.push("labels:");
-    for (const label of issue.labels) {
-      lines.push(`  - ${JSON.stringify(label)}`);
-    }
-  }
-
-  lines.push("---", "", normalizeIssueBody(issue.body), "");
-
-  return lines.join("\n");
 }
