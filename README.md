@@ -29,9 +29,11 @@ Current built-in commands:
 
 ## Basic Usage
 
-Install dependencies in this repo:
+Clone this repo and install dependencies:
 
 ```bash
+git clone <repo-url>
+cd md-issue
 bun install
 ```
 
